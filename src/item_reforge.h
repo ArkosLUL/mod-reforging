@@ -78,6 +78,10 @@ public:
     void HandleReload(Player* player, bool apply) const;
     void HandleReload(bool apply) const;
     std::optional<ReforgingData> GetReforgingData(const Item* item) const;
+    std::optional<ReforgingData> GetReforgingData(uint32 itemGuid) const;
+    uint32 ReforgeAmount(ItemTemplate const* proto, uint32 from, uint32 to) const;
+    void SetStoredReforge(uint32 ownerGuid, uint32 itemGuid, uint32 from, uint32 to, uint32 value);
+    void EraseStoredReforge(uint32 itemGuid);
     std::vector<Item*> GetPlayerItems(const Player* player, bool inBankAlso) const;
     bool CanRemoveReforge(const Item* item) const;
     bool RemoveReforge(Player* player, ObjectGuid itemGuid);

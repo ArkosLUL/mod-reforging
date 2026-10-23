@@ -392,12 +392,73 @@ std::optional<ItemReforge::ReforgingData> ItemReforge::GetReforgingData(const It
     if (!GetEnabled())
         return std::nullopt;
 
+    return GetReforgingData(item->GetGUID().GetCounter());
+}
+
+std::optional<ItemReforge::ReforgingData> ItemReforge::GetReforgingData(uint32 itemGuid) const
+{
     std::shared_lock<std::shared_mutex> lock(reforgingDataLock);
-    auto citer = reforgingDataMap.find(item->GetGUID().GetCounter());
+    auto citer = reforgingDataMap.find(itemGuid);
     if (citer != reforgingDataMap.end())
         return citer->second;
 
     return std::nullopt;
+}
+
+uint32 ItemReforge::ReforgeAmount(ItemTemplate const* proto, uint32 from, uint32 to) const
+{
+    if (!proto || !IsReforgeableStat(from) || !IsReforgeableStat(to) || from == to)
+        return 0;
+
+    if (!proto->StatsCount || proto->StatsCount >= MAX_ITEM_PROTO_STATS)
+        return 0;
+
+    if (proto->Quality > ITEM_QUALITY_LEGENDARY)
+        return 0;
+
+    int32 fromValue = 0;
+    for (uint32 i = 0; i < proto->StatsCount; ++i)
+    {
+        _ItemStat const& stat = proto->ItemStat[i];
+        if (stat.ItemStatValue <= 0)
+            continue;
+
+        if (stat.ItemStatType == to)
+            return 0;
+
+        if (stat.ItemStatType == from && fromValue == 0)
+            fromValue = stat.ItemStatValue;
+    }
+
+    return CalculateReforgePct(fromValue);
+}
+
+void ItemReforge::SetStoredReforge(uint32 ownerGuid, uint32 itemGuid, uint32 from, uint32 to, uint32 value)
+{
+    ReforgingData data;
+    data.guid = ownerGuid;
+    data.item_guid = itemGuid;
+    data.stat_decrease = from;
+    data.stat_increase = to;
+    data.stat_value = value;
+    {
+        std::unique_lock<std::shared_mutex> lock(reforgingDataLock);
+        reforgingDataMap[itemGuid] = data;
+    }
+
+    CharacterDatabase.DirectExecute("DELETE FROM character_reforging WHERE item_guid = {}", itemGuid);
+    CharacterDatabase.DirectExecute("INSERT INTO character_reforging (guid, item_guid, stat_decrease, stat_increase, "
+        "stat_value) VALUES ({}, {}, {}, {}, {})", ownerGuid, itemGuid, from, to, value);
+}
+
+void ItemReforge::EraseStoredReforge(uint32 itemGuid)
+{
+    {
+        std::unique_lock<std::shared_mutex> lock(reforgingDataLock);
+        reforgingDataMap.erase(itemGuid);
+    }
+
+    CharacterDatabase.DirectExecute("DELETE FROM character_reforging WHERE item_guid = {}", itemGuid);
 }
 
 std::vector<Item*> ItemReforge::GetPlayerItems(const Player* player, bool inBankAlso) const
