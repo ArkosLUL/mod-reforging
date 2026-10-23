@@ -293,7 +293,7 @@ public:
                 return AddRemoveReforgeStatsMenu(player, creature);
             else
             {
-                if (sItemReforge->RemoveReforge(player, itemMap[player->GetGUID().GetCounter()]))
+                if (sItemReforge->RemoveReforge(player, itemMap[player->GetGUID().GetCounter()], "the reforger NPC"))
                     sItemReforge->VisualFeedback(player);
 
                 return CloseGossip(player);
@@ -303,7 +303,8 @@ public:
         {
             uint32 decreaseStat = sender - (GOSSIP_SENDER_MAIN + 10);
             uint32 increaseStat = action;
-            if (!sItemReforge->Reforge(player, itemMap[player->GetGUID().GetCounter()], decreaseStat, increaseStat))
+            if (!sItemReforge->Reforge(player, itemMap[player->GetGUID().GetCounter()], decreaseStat, increaseStat,
+                "the reforger NPC"))
                 ItemReforge::SendMessage(player, "Could not reforge item, try again.");
             else
                 sItemReforge->VisualFeedback(player);

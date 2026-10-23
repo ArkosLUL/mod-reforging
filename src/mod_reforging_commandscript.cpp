@@ -235,6 +235,8 @@ private:
                     line = ApplyOffline(guid.GetCounter(), itr->second, spec);
             }
 
+            LOG_INFO("module.reforging", "{}: .reforge apply {}:{}:{}:{} ({}): {}", charName, spec.slot, spec.item,
+                spec.from, spec.to, player ? "online" : "offline", line);
             handler->PSendSysMessage("{}", line);
         }
 

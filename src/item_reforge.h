@@ -8,6 +8,7 @@
 #include "Define.h"
 #include <optional>
 #include <shared_mutex>
+#include <string_view>
 
 class ItemReforge
 {
@@ -42,6 +43,8 @@ private:
     mutable std::shared_mutex reforgingDataLock;
 
     void CleanupDB() const;
+    void LogChange(Player const* player, Item const* item, char const* action, uint32 from, uint32 to, uint32 value,
+        std::string_view source) const;
 
     static std::string TextWithColor(const std::string& text, const std::string& color);
 public:
@@ -72,7 +75,10 @@ public:
     std::vector<_ItemStat> LoadItemStatInfo(const Item* item, bool onlyReforgeable = false) const;
     const _ItemStat* FindItemStat(const std::vector<_ItemStat>& stats, uint32 statType) const;
 
-    bool Reforge(Player* player, ObjectGuid itemGuid, uint32 statDecrease, uint32 statIncrease);
+    // source names the caller in the module.reforging log; callers outside this module (playerbots) get the default
+    static constexpr std::string_view OTHER_SOURCE = "another module";
+    bool Reforge(Player* player, ObjectGuid itemGuid, uint32 statDecrease, uint32 statIncrease,
+        std::string_view source = OTHER_SOURCE);
     void SendItemPacket(Player* player, const Item* item) const;
     void SendItemPackets(Player* player) const;
     void HandleReload(Player* player, bool apply) const;
@@ -87,8 +93,8 @@ public:
     void SetEquippedReforge(Player* player, Item* item, uint32 from, uint32 to, uint32 value);
     std::vector<Item*> GetPlayerItems(const Player* player, bool inBankAlso) const;
     bool CanRemoveReforge(const Item* item) const;
-    bool RemoveReforge(Player* player, ObjectGuid itemGuid);
-    bool RemoveReforge(Player* player, Item* item);
+    bool RemoveReforge(Player* player, ObjectGuid itemGuid, std::string_view source = OTHER_SOURCE);
+    bool RemoveReforge(Player* player, Item* item, std::string_view source = OTHER_SOURCE);
     void VisualFeedback(Player* player);
     void HandleCharacterRemove(uint32 guid);
 

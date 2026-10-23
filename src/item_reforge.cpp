@@ -10,6 +10,7 @@
 #include "Tokenize.h"
 #include "StringConvert.h"
 #include "SpellMgr.h"
+#include "StringFormat.h"
 #include "WorldSessionMgr.h"
 #include "item_reforge.h"
 
@@ -78,6 +79,15 @@ void ItemReforge::CleanupDB() const
     CharacterDatabase.DirectExecute("DELETE FROM character_reforging WHERE guid NOT IN (SELECT guid FROM characters)");
     CharacterDatabase.DirectExecute("DELETE FROM character_reforging WHERE item_guid NOT IN (SELECT guid FROM item_instance)");
     CharacterDatabase.DirectCommitTransaction(trans);
+}
+
+void ItemReforge::LogChange(Player const* player, Item const* item, char const* action, uint32 from, uint32 to,
+    uint32 value, std::string_view source) const
+{
+    std::string where = item->IsEquipped() ? Acore::StringFormat("slot {}", item->GetSlot()) : "not equipped";
+    LOG_INFO("module.reforging", "{}: {} {} (item {}, guid {}, {}): {} -> {} ({}), by {}", player->GetName(), action,
+        item->GetTemplate()->Name1, item->GetEntry(), item->GetGUID().GetCounter(), where, StatTypeToString(from),
+        StatTypeToString(to), value, source);
 }
 
 void ItemReforge::LoadFromDB()
@@ -349,7 +359,8 @@ const _ItemStat* ItemReforge::FindItemStat(const std::vector<_ItemStat>& stats, 
     return nullptr;
 }
 
-bool ItemReforge::Reforge(Player* player, ObjectGuid itemGuid, uint32 statDecrease, uint32 statIncrease)
+bool ItemReforge::Reforge(Player* player, ObjectGuid itemGuid, uint32 statDecrease, uint32 statIncrease,
+    std::string_view source)
 {
     Item* item = player->GetItemByGuid(itemGuid);
     if (!IsReforgeable(player, item))
@@ -383,6 +394,7 @@ bool ItemReforge::Reforge(Player* player, ObjectGuid itemGuid, uint32 statDecrea
         reforgingData.guid, reforgingData.item_guid, statDecrease, statIncrease, value);
 
     SendItemPacket(player, item);
+    LogChange(player, item, "reforged", statDecrease, statIncrease, value, source);
 
     return true;
 }
@@ -514,14 +526,18 @@ bool ItemReforge::CanRemoveReforge(const Item* item) const
     return IsAlreadyReforged(item);
 }
 
-bool ItemReforge::RemoveReforge(Player* player, ObjectGuid itemGuid)
+bool ItemReforge::RemoveReforge(Player* player, ObjectGuid itemGuid, std::string_view source)
 {
-    return RemoveReforge(player, player->GetItemByGuid(itemGuid));
+    return RemoveReforge(player, player->GetItemByGuid(itemGuid), source);
 }
 
-bool ItemReforge::RemoveReforge(Player* player, Item* item)
+bool ItemReforge::RemoveReforge(Player* player, Item* item, std::string_view source)
 {
-    if (!item || !IsAlreadyReforged(item))
+    if (!item)
+        return false;
+
+    auto removed = GetReforgingData(item->GetGUID().GetCounter());
+    if (!removed)
         return false;
 
     bool equipped = item->IsEquipped();
@@ -540,6 +556,8 @@ bool ItemReforge::RemoveReforge(Player* player, Item* item)
     CharacterDatabase.Execute("DELETE FROM character_reforging WHERE item_guid = {}", item->GetGUID().GetCounter());
 
     SendItemPacket(player, item);
+    LogChange(player, item, "removed the reforge on", removed->stat_decrease, removed->stat_increase,
+        removed->stat_value, source);
 
     return true;
 }
