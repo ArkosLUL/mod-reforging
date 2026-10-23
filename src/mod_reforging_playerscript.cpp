@@ -63,8 +63,8 @@ public:
         if (!proto || proto->StatsCount == 0)
             return;
 
-        const ItemReforge::ReforgingData* reforging = sItemReforge->GetReforgingData(item);
-        if (reforging != nullptr)
+        auto reforging = sItemReforge->GetReforgingData(item);
+        if (reforging)
         {
             if (itemProtoStatNumber == proto->StatsCount - 1)
                 sItemReforge->HandleStatModifier(player, reforging->stat_increase, reforging->stat_value, apply);

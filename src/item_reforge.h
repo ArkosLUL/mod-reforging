@@ -6,6 +6,8 @@
 #define _ITEM_REFORGE_H_
 
 #include "Define.h"
+#include <optional>
+#include <shared_mutex>
 
 class ItemReforge
 {
@@ -35,6 +37,9 @@ private:
 	typedef std::unordered_map<uint32, ReforgingData> ReforgingDataContainer;
 
     ReforgingDataContainer reforgingDataMap;
+    // not recursive: _ApplyItemMods and SendItemPacket both call back into
+    // GetReforgingData, so never hold it across either
+    mutable std::shared_mutex reforgingDataLock;
 
     void CleanupDB() const;
 
@@ -72,7 +77,7 @@ public:
     void SendItemPackets(Player* player) const;
     void HandleReload(Player* player, bool apply) const;
     void HandleReload(bool apply) const;
-    const ReforgingData* GetReforgingData(const Item* item) const;
+    std::optional<ReforgingData> GetReforgingData(const Item* item) const;
     std::vector<Item*> GetPlayerItems(const Player* player, bool inBankAlso) const;
     bool CanRemoveReforge(const Item* item) const;
     bool RemoveReforge(Player* player, ObjectGuid itemGuid);

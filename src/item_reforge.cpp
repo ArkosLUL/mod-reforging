@@ -3,6 +3,7 @@
  */
 
 #include <cmath>
+#include <mutex>
 #include "DatabaseEnv.h"
 #include "Player.h"
 #include "Chat.h"
@@ -81,8 +82,6 @@ void ItemReforge::CleanupDB() const
 
 void ItemReforge::LoadFromDB()
 {
-    reforgingDataMap.clear();
-
     CleanupDB();
 
     uint32 oldMSTime = getMSTime();
@@ -90,11 +89,17 @@ void ItemReforge::LoadFromDB()
     QueryResult result = CharacterDatabase.Query("SELECT guid, item_guid, stat_decrease, stat_increase, stat_value FROM character_reforging");
     if (!result)
     {
+        {
+            std::unique_lock<std::shared_mutex> lock(reforgingDataLock);
+            reforgingDataMap.clear();
+        }
+
         LOG_INFO("server.loading", ">> Loaded 0 item reforges.");
         LOG_INFO("server.loading", " ");
         return;
     }
 
+    ReforgingDataContainer loaded;
     do
     {
         Field* fields = result->Fetch();
@@ -105,10 +110,16 @@ void ItemReforge::LoadFromDB()
         reforgingData.stat_decrease = fields[2].Get<uint32>();
         reforgingData.stat_increase = fields[3].Get<uint32>();
         reforgingData.stat_value = fields[4].Get<uint32>();
-        reforgingDataMap[reforgingData.item_guid] = reforgingData;
+        loaded[reforgingData.item_guid] = reforgingData;
     } while (result->NextRow());
 
-    LOG_INFO("server.loading", ">> Loaded {} item reforges in {} ms", reforgingDataMap.size(), GetMSTimeDiffToNow(oldMSTime));
+    size_t count = loaded.size();
+    {
+        std::unique_lock<std::shared_mutex> lock(reforgingDataLock);
+        reforgingDataMap.swap(loaded);
+    }
+
+    LOG_INFO("server.loading", ">> Loaded {} item reforges in {} ms", count, GetMSTimeDiffToNow(oldMSTime));
     LOG_INFO("server.loading", " ");
 }
 
@@ -285,6 +296,7 @@ bool ItemReforge::IsReforgeable(const Player* player, const Item* item) const
 
 bool ItemReforge::IsAlreadyReforged(const Item* item) const
 {
+    std::shared_lock<std::shared_mutex> lock(reforgingDataLock);
     return reforgingDataMap.find(item->GetGUID().GetCounter()) != reforgingDataMap.end();
 }
 
@@ -360,7 +372,10 @@ bool ItemReforge::Reforge(Player* player, ObjectGuid itemGuid, uint32 statDecrea
     reforgingData.stat_decrease = statDecrease;
     reforgingData.stat_increase = statIncrease;
     reforgingData.stat_value = value;
-    reforgingDataMap[reforgingData.item_guid] = reforgingData;
+    {
+        std::unique_lock<std::shared_mutex> lock(reforgingDataLock);
+        reforgingDataMap[reforgingData.item_guid] = reforgingData;
+    }
 
     player->_ApplyItemMods(item, item->GetSlot(), true);
 
@@ -372,15 +387,17 @@ bool ItemReforge::Reforge(Player* player, ObjectGuid itemGuid, uint32 statDecrea
     return true;
 }
 
-const ItemReforge::ReforgingData* ItemReforge::GetReforgingData(const Item* item) const
+std::optional<ItemReforge::ReforgingData> ItemReforge::GetReforgingData(const Item* item) const
 {
     if (!GetEnabled())
-        return nullptr;
+        return std::nullopt;
 
-    if (IsAlreadyReforged(item))
-        return &reforgingDataMap.at(item->GetGUID().GetCounter());
+    std::shared_lock<std::shared_mutex> lock(reforgingDataLock);
+    auto citer = reforgingDataMap.find(item->GetGUID().GetCounter());
+    if (citer != reforgingDataMap.end())
+        return citer->second;
 
-    return nullptr;
+    return std::nullopt;
 }
 
 std::vector<Item*> ItemReforge::GetPlayerItems(const Player* player, bool inBankAlso) const
@@ -439,7 +456,10 @@ bool ItemReforge::RemoveReforge(Player* player, Item* item)
     if (equipped)
         player->_ApplyItemMods(item, item->GetSlot(), false);
 
-    reforgingDataMap.erase(item->GetGUID().GetCounter());
+    {
+        std::unique_lock<std::shared_mutex> lock(reforgingDataLock);
+        reforgingDataMap.erase(item->GetGUID().GetCounter());
+    }
 
     if (equipped)
         player->_ApplyItemMods(item, item->GetSlot(), true);
@@ -458,6 +478,7 @@ void ItemReforge::VisualFeedback(Player* player)
 
 void ItemReforge::HandleCharacterRemove(uint32 guid)
 {
+    std::unique_lock<std::shared_mutex> lock(reforgingDataLock);
     for (auto it = reforgingDataMap.begin(); it != reforgingDataMap.end(); )
     {
         if (it->second.guid == guid)
@@ -667,8 +688,8 @@ void ItemReforge::SendItemPacket(Player* player, const Item* item) const
     queryData << int32(pProto->MaxCount);
     queryData << int32(pProto->Stackable);
     queryData << pProto->ContainerSlots;
-    const ReforgingData* reforgingData = GetReforgingData(item);
-    if (reforgingData == nullptr)
+    auto reforgingData = GetReforgingData(item);
+    if (!reforgingData)
     {
         queryData << pProto->StatsCount;
         for (uint32 i = 0; i < pProto->StatsCount; ++i)

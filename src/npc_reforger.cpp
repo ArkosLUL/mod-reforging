@@ -193,8 +193,8 @@ private:
 
         AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, ItemReforge::ItemLinkForUI(item, player), GOSSIP_SENDER_MAIN + 4, GOSSIP_ACTION_INFO_DEF);
 
-        const ItemReforge::ReforgingData* reforging = sItemReforge->GetReforgingData(item);
-        if (reforging == nullptr)
+        auto reforging = sItemReforge->GetReforgingData(item);
+        if (!reforging)
             return CloseGossip(player, false);
 
         std::vector<_ItemStat> itemStats = sItemReforge->LoadItemStatInfo(item);
