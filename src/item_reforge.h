@@ -82,6 +82,9 @@ public:
     uint32 ReforgeAmount(ItemTemplate const* proto, uint32 from, uint32 to) const;
     void SetStoredReforge(uint32 ownerGuid, uint32 itemGuid, uint32 from, uint32 to, uint32 value);
     void EraseStoredReforge(uint32 itemGuid);
+    // from 0 removes. Writes the row right away, unlike RemoveReforge then Reforge: with more than one
+    // CharacterDatabase worker their async DELETE and INSERT can land in either order.
+    void SetEquippedReforge(Player* player, Item* item, uint32 from, uint32 to, uint32 value);
     std::vector<Item*> GetPlayerItems(const Player* player, bool inBankAlso) const;
     bool CanRemoveReforge(const Item* item) const;
     bool RemoveReforge(Player* player, ObjectGuid itemGuid);

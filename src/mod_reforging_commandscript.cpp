@@ -99,22 +99,18 @@ private:
         if (IsSame(current, spec))
             return Line(spec.slot, "unchanged", spec.from ? ReforgeText(spec.from, spec.to) : "no reforge");
 
-        if (spec.from != 0 && !sItemReforge->ReforgeAmount(item->GetTemplate(), spec.from, spec.to))
+        if (spec.from == 0)
+        {
+            sItemReforge->SetEquippedReforge(player, item, 0, 0, 0);
+            return Line(spec.slot, "removed", ReforgeText(current->stat_decrease, current->stat_increase));
+        }
+
+        uint32 amount = sItemReforge->ReforgeAmount(item->GetTemplate(), spec.from, spec.to);
+        if (!amount)
             return Line(spec.slot, "invalid", "this item can't take that reforge");
 
-        if (current)
-            sItemReforge->RemoveReforge(player, item);
-
-        if (spec.from == 0)
-            return Line(spec.slot, "removed", ReforgeText(current->stat_decrease, current->stat_increase));
-
-        if (sItemReforge->Reforge(player, item->GetGUID(), spec.from, spec.to))
-            return Line(spec.slot, "applied", ReforgeText(spec.from, spec.to));
-
-        if (current)
-            sItemReforge->Reforge(player, item->GetGUID(), current->stat_decrease, current->stat_increase);
-
-        return Line(spec.slot, "failed", "the server refused the reforge");
+        sItemReforge->SetEquippedReforge(player, item, spec.from, spec.to, amount);
+        return Line(spec.slot, "applied", ReforgeText(spec.from, spec.to));
     }
 
     static std::string ApplyOffline(uint32 owner, EquippedItem const& equipped, SlotSpec const& spec)

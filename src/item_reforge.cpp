@@ -446,8 +446,7 @@ void ItemReforge::SetStoredReforge(uint32 ownerGuid, uint32 itemGuid, uint32 fro
         reforgingDataMap[itemGuid] = data;
     }
 
-    CharacterDatabase.DirectExecute("DELETE FROM character_reforging WHERE item_guid = {}", itemGuid);
-    CharacterDatabase.DirectExecute("INSERT INTO character_reforging (guid, item_guid, stat_decrease, stat_increase, "
+    CharacterDatabase.DirectExecute("REPLACE INTO character_reforging (guid, item_guid, stat_decrease, stat_increase, "
         "stat_value) VALUES ({}, {}, {}, {}, {})", ownerGuid, itemGuid, from, to, value);
 }
 
@@ -459,6 +458,19 @@ void ItemReforge::EraseStoredReforge(uint32 itemGuid)
     }
 
     CharacterDatabase.DirectExecute("DELETE FROM character_reforging WHERE item_guid = {}", itemGuid);
+}
+
+void ItemReforge::SetEquippedReforge(Player* player, Item* item, uint32 from, uint32 to, uint32 value)
+{
+    player->_ApplyItemMods(item, item->GetSlot(), false);
+
+    if (from)
+        SetStoredReforge(player->GetGUID().GetCounter(), item->GetGUID().GetCounter(), from, to, value);
+    else
+        EraseStoredReforge(item->GetGUID().GetCounter());
+
+    player->_ApplyItemMods(item, item->GetSlot(), true);
+    SendItemPacket(player, item);
 }
 
 std::vector<Item*> ItemReforge::GetPlayerItems(const Player* player, bool inBankAlso) const
